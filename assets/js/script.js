@@ -91,22 +91,22 @@
       return hexagon;
     });
     window.requestAnimationFrame(() => {
-      const emblemElements = cinematicEmblem ? [cinematicEmblem, ...cinematicEmblem.querySelectorAll('*')] : [];
-      if (cinematicWordmarkWrap) emblemElements.push(cinematicWordmarkWrap);
-      if (cinematicWordmark) emblemElements.push(cinematicWordmark);
-      const introAnimations = [...hexagons, ...emblemElements].flatMap((element) => element.getAnimations());
-      if (introAnimations.length) {
-        Promise.allSettled(introAnimations.map((animation) => animation.finished)).then(async () => {
-          if (cinematicLockup && INTRO_ANIMATION_ENABLED && !shouldReduceMotion) {
-            cinematicLockup.classList.add('is-exiting');
-            const exitAnimations = cinematicLockup.getAnimations();
-            await Promise.allSettled(exitAnimations.map((animation) => animation.finished));
-          }
-          await finishCinematicIntro();
-        });
-      } else {
-        Promise.resolve().then(finishCinematicIntro);
-      }
+      const hexAnimations = hexagons.flatMap((element) => element.getAnimations());
+      Promise.allSettled(hexAnimations.map((animation) => animation.finished)).then(async () => {
+        // Let the completed hexagon motion paint before the shield and wordmark enter.
+        await new Promise((resolve) => window.setTimeout(resolve, 180));
+        await new Promise((resolve) => window.requestAnimationFrame(resolve));
+        if (cinematicLockup && INTRO_ANIMATION_ENABLED && !shouldReduceMotion) {
+          cinematicLockup.classList.add('is-arriving');
+          const lockupElements = [cinematicLockup, ...cinematicLockup.querySelectorAll('*')];
+          const lockupAnimations = lockupElements.flatMap((element) => element.getAnimations());
+          await Promise.allSettled(lockupAnimations.map((animation) => animation.finished));
+          cinematicLockup.classList.add('is-exiting');
+          const exitAnimations = cinematicLockup.getAnimations();
+          await Promise.allSettled(exitAnimations.map((animation) => animation.finished));
+        }
+        await finishCinematicIntro();
+      });
     });
   } else {
     finishCinematicIntro();
@@ -135,8 +135,10 @@
   let dividerFrameId = null;
   let lastDividerFrame = 0;
   let dividerPausedForTyping = false;
+  let dividerPausedForResize = false;
   let dividerPausedAt = null;
   let dividerResumeTimer = null;
+  let dividerResizeResumeTimer = null;
 
   const organicWaveLayers = [
     {
@@ -312,7 +314,7 @@
   }
 
   function startDividerAnimation() {
-    if (!cinematicSequenceReady || dividerAnimationRunning || dividerPausedForTyping || document.hidden) return;
+    if (!cinematicSequenceReady || dividerAnimationRunning || dividerPausedForTyping || dividerPausedForResize || document.hidden) return;
 
     // Start the shared motion clock even when the branding panel is hidden on mobile.
     if (dividerLoadStart === null) {
@@ -325,7 +327,7 @@
   }
 
   function pauseDividerAnimation() {
-    if (!dividerPausedForTyping) dividerPausedAt = performance.now();
+    if (dividerPausedAt === null) dividerPausedAt = performance.now();
     dividerPausedForTyping = true;
     dividerAnimationRunning = false;
     if (dividerFrameId !== null) {
@@ -335,20 +337,41 @@
   }
 
   function scheduleDividerFrame() {
-    if (!dividerPausedForTyping && !document.hidden && dividerFrameId === null) {
+    if (!dividerPausedForTyping && !dividerPausedForResize && !document.hidden && dividerFrameId === null) {
       dividerFrameId = window.requestAnimationFrame(animateDivider);
     }
   }
 
   function resumeDividerAnimation() {
     dividerPausedForTyping = false;
-    if (document.hidden) return;
+    if (document.hidden || dividerPausedForResize) return;
 
     if (dividerPausedAt !== null && dividerLoadStart !== null) {
       dividerLoadStart += performance.now() - dividerPausedAt;
     }
     dividerPausedAt = null;
     startDividerAnimation();
+  }
+
+  function pauseDividerForResize() {
+    dividerPausedForResize = true;
+    if (dividerPausedAt === null) dividerPausedAt = performance.now();
+    dividerAnimationRunning = false;
+    if (dividerFrameId !== null) {
+      window.cancelAnimationFrame(dividerFrameId);
+      dividerFrameId = null;
+    }
+    if (dividerResizeResumeTimer !== null) window.clearTimeout(dividerResizeResumeTimer);
+    dividerResizeResumeTimer = window.setTimeout(() => {
+      dividerResizeResumeTimer = null;
+      dividerPausedForResize = false;
+      if (dividerPausedForTyping || document.hidden) return;
+      if (dividerPausedAt !== null && dividerLoadStart !== null) {
+        dividerLoadStart += performance.now() - dividerPausedAt;
+      }
+      dividerPausedAt = null;
+      startDividerAnimation();
+    }, 240);
   }
 
   function deferDividerForInteraction() {
@@ -362,7 +385,7 @@
 
   function animateDivider(timestamp) {
     dividerFrameId = null;
-    if (dividerPausedForTyping || document.hidden) {
+    if (dividerPausedForTyping || dividerPausedForResize || document.hidden) {
       dividerAnimationRunning = false;
       return;
     }
@@ -468,7 +491,7 @@
       return;
     }
 
-    if (!dividerPausedForTyping && dividerPausedAt !== null && dividerLoadStart !== null) {
+    if (!dividerPausedForTyping && !dividerPausedForResize && dividerPausedAt !== null && dividerLoadStart !== null) {
       dividerLoadStart += performance.now() - dividerPausedAt;
       dividerPausedAt = null;
     }
@@ -479,9 +502,7 @@
   window.addEventListener('focus', () => {
     if (!document.hidden) resumeLogoMotion();
   });
-  window.addEventListener('resize', () => {
-    startDividerAnimation();
-  }, { passive: true });
+  window.addEventListener('resize', pauseDividerForResize, { passive: true });
   window.requestAnimationFrame(() => {
     window.requestAnimationFrame(() => {
       if ('requestIdleCallback' in window) window.requestIdleCallback(startDividerAnimation, { timeout: 1000 });

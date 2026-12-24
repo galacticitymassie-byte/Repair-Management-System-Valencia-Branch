@@ -62,6 +62,7 @@
     const revealTargets = pageShell.querySelectorAll('.form-content, .form-content > *, #login-form > *');
     const revealAnimations = Array.from(revealTargets).flatMap((element) => element.getAnimations());
     const revealComplete = Promise.allSettled(revealAnimations.map((animation) => animation.finished));
+    startDividerAnimation();
     await Promise.all([introFade, revealComplete]);
 
     if (introState !== introStates.reveal) return;
@@ -69,7 +70,6 @@
     cinematicIntro.classList.remove('is-active', 'is-leaving');
     cinematicIntro.classList.add('is-gone');
     pageShell.inert = false;
-    startDividerAnimation();
   }
 
   if (INTRO_ANIMATION_ENABLED && !shouldReduceMotion && cinematicIntro && cinematicField && pageShell) {

@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "editor-browser",
+      "request": "launch",
+      "name": "Open REPAIRTRACK in VS Code browser",
+      "url": "file:///${workspaceFolder}/index.html",
+      "webRoot": "${workspaceFolder}"
+    },
+    {
+      "type": "pwa-chrome",
+      "request": "launch",
+      "name": "Open REPAIRTRACK in Chrome",
+      "runtimeArgs": ["--disable-features=DarkMode,WebContentsForceDark"],
+      "url": "file:///${workspaceFolder}/index.html",
+      "webRoot": "${workspaceFolder}"
+    }
+  ]
+}
